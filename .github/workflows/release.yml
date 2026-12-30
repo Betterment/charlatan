@@ -16,6 +16,7 @@ jobs:
         uses: actions/checkout@ee0669bd1cc54295c223e0bb666b733df41de1c5 # v2
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Get application token
         id: get_token
