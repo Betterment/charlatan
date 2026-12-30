@@ -4,6 +4,10 @@ name: Release
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+  pull-requests: read
+
 jobs:
   release:
     runs-on: ubuntu-latest
