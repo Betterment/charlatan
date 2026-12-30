@@ -4,6 +4,10 @@ name: Release
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+  pull-requests: read
+
 jobs:
   release:
     runs-on: ubuntu-latest
@@ -12,6 +16,7 @@ jobs:
         uses: actions/checkout@ee0669bd1cc54295c223e0bb666b733df41de1c5 # v2
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Get application token
         id: get_token
@@ -19,6 +24,8 @@ jobs:
         with:
           app-id: ${{ secrets.CI_APP_ID }}
           private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
 
       - name: Get version
         id: version
@@ -50,9 +57,15 @@ jobs:
         run: dart pub global activate cider
 
       - name: Update CHANGELOG and pubspec.yaml
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          RELEASE_NOTES: ${{ steps.release-notes.outputs.changelog }}
         run: |
-          cider version "${{ steps.version.outputs.version }}"
-          cat <(echo -e "## ${{ steps.version.outputs.version }} - $(date +%Y-%m-%d) \n\n${{ steps.release-notes.outputs.changelog }}\n\n") CHANGELOG.md > NEW_CHANGELOG.md
+          cider version "$VERSION"
+          {
+            printf '## %s - %s \n\n%s\n\n\n' "$VERSION" "$(date +%Y-%m-%d)" "$RELEASE_NOTES"
+            cat CHANGELOG.md
+          } > NEW_CHANGELOG.md
           mv NEW_CHANGELOG.md CHANGELOG.md
           git add CHANGELOG.md pubspec.yaml
 
