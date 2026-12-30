@@ -7,10 +7,14 @@ on:
     paths: [CHANGELOG.md, pubspec.yaml]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   tag_and_create_draft_release:
     runs-on: ubuntu-latest
-    if: ${{ github.event.pusher.name == 'betterment-mobile-cicd[bot]' }} || ${{ github.event_name == 'workflow_dispatch' }}
+    if: github.event.pusher.name == 'betterment-mobile-cicd[bot]' || github.event_name == 'workflow_dispatch'
+    environment: release
     steps:
       - name: Get application token
         id: get_token
@@ -18,11 +22,13 @@ jobs:
         with:
           app-id: ${{ secrets.CI_APP_ID }}
           private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          permission-contents: write
 
       - name: Checkout
         uses: actions/checkout@93ea575cb5d8a053eaa0ac8fa3b40d7e05a33cc8 # v3.1.0
         with:
           token: ${{ steps.get_token.outputs.token }}
+          persist-credentials: true
 
       - name: Setup dart
         uses: dart-lang/setup-dart@d6a63dab3335f427404425de0fbfed4686d93c4f # v1.5.0
@@ -41,13 +47,13 @@ jobs:
 
       - name: Check if should release
         id: should-release
+        env:
+          PREV_VERSION: ${{ steps.latest-release.outputs.release }}
         run: |
-          pubspec_version=$(cider version)
-          curr_version=v$pubspec_version
-          prev_version=${{ steps.latest-release.outputs.release }}
+          curr_version="v$(cider version)"
           echo "current version is $curr_version"
-          echo "previous version is $prev_version"
-          if [ "$curr_version" = "$prev_version" ]; then
+          echo "previous version is $PREV_VERSION"
+          if [ "$curr_version" = "$PREV_VERSION" ]; then
             echo "should-release=false" >> "$GITHUB_OUTPUT"
           else
             echo "should-release=true" >> "$GITHUB_OUTPUT"
@@ -55,15 +61,17 @@ jobs:
           fi
 
       - name: Create tag
-        if: ${{ steps.should-release.outputs.should-release }}
+        if: steps.should-release.outputs.should-release == 'true'
+        env:
+          VERSION: ${{ steps.should-release.outputs.curr-version }}
         run: |
           git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git config --global user.name "github-actions[bot]"
-          git tag -fa "${{ steps.should-release.outputs.curr-version }}" -m "release ${{ steps.should-release.outputs.curr-version }}"
+          git tag -fa "$VERSION" -m "release $VERSION"
           git push -f --tags
 
       - name: Create release
-        if: ${{ steps.should-release.outputs.should-release }}
+        if: steps.should-release.outputs.should-release == 'true'
         uses: ncipollo/release-action@18eadf9c9b0f226f47f164f5373c6a44f0aae169 # v1.11.2
         with:
           tag: ${{ steps.should-release.outputs.curr-version }}
